@@ -58,6 +58,7 @@ is at [github.com/ftabangcura/bricetube](https://github.com/ftabangcura/bricetub
 Releases page, install it on the TV, and enter this server's address, the user name and the password in the app.
 The TV must be able to reach the server: set `BIND_ADDRESS=0.0.0.0` (see section 3 of [SETUP.md](SETUP.md)) and
 use the server computer's address on your network, for example `http://192.168.1.20:8080`.
+The app can also be set up from a computer with one `adb` command, with nothing typed on the TV; see the app's README.
 
 ## Documentation
 
