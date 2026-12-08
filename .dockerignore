@@ -1,0 +1,10 @@
+node_modules
+.git
+*.log
+.env
+*.m3u
+*.m3u8
+publish-overlay
+sanitize.sh
+secrets
+.env

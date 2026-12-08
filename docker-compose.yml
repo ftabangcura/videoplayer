@@ -1,0 +1,54 @@
+# Video Player with Docker Compose (one computer).
+#
+#   1. cp .env.example .env              optional: change the port, address or user name
+#   2. create secrets/videoplayer_password.txt        see SETUP.md, section 2
+#   3. docker compose up -d --build
+#   4. open http://localhost:8080 and sign in
+#
+# The image is built here from the Dockerfile; nothing is pulled except the Node base image.
+services:
+  videoplayer:
+    build: .
+    image: videoplayer:local
+    restart: unless-stopped
+    ports:
+      # Reachable from this computer only. To let other devices on your network connect, set
+      # BIND_ADDRESS=0.0.0.0 (or this computer's LAN address) in .env. See SETUP.md, section 3.
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-UTC}
+      PLAYLIST_FILE: /data/playlist.m3u      # replaced from the web page at /upload
+      AUTH_USER: ${AUTH_USER:-admin}
+      AUTH_PASSWORD_FILE: /run/secrets/videoplayer_password
+      SESSION_HOURS: ${SESSION_HOURS:-168}
+      NODE_OPTIONS: --max-old-space-size=1024
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+      MAX_LIVE: ${MAX_LIVE:-4}
+      PLAYLISTS: ${PLAYLISTS:-}              # extra players at /<name>, for example: livingroom,kitchen
+    secrets:
+      - videoplayer_password
+    volumes:
+      - playlist:/data
+      # Live video segments are short-lived, so keep them in memory.
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 268435456
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1536M
+
+volumes:
+  playlist:
+
+secrets:
+  videoplayer_password:
+    file: ./secrets/videoplayer_password.txt

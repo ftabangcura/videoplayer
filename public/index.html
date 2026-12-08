@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Player</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <div class="screen">
+      <video id="video" controls playsinline></video>
+      <div id="overlay">Pick a video</div>
+    </div>
+    <div class="bar">
+      <h1 id="now">Video Player</h1>
+      <button id="stop" type="button">Stop</button>
+    </div>
+  </main>
+  <aside>
+    <input id="search" type="search" placeholder="Search" aria-label="Search videos">
+    <select id="group" aria-label="Category"></select>
+    <label><input id="unwatched" type="checkbox"> Hide watched</label>
+    <div id="count" class="small"></div>
+    <ul id="list"></ul>
+    <a id="upload-link" href="/upload" class="small">Update playlist</a>
+    <a href="/dashboard" class="small">All players</a>
+    <form id="logout" method="post" action="/logout" hidden><button type="submit">Sign out</button></form>
+  </aside>
+  <script src="/hls.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

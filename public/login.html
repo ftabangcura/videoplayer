@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page">
+  <form method="post" action="/login">
+    <h1>Video Player</h1>
+    <p id="error" role="alert" hidden></p>
+    <input name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" required autofocus>
+    <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+    <input name="next" type="hidden">
+    <button type="submit">Sign in</button>
+  </form>
+  <script>
+    const params = new URLSearchParams(location.search);
+    document.querySelector('[name=next]').value = params.get('next') || '/';
+    const code = params.get('error');
+    if (code) {
+      const box = document.getElementById('error');
+      box.textContent = code === 'locked' ? 'Too many attempts. Wait 15 minutes.' : 'Wrong username or password.';
+      box.hidden = false;
+    }
+  </script>
+</body>
+</html>

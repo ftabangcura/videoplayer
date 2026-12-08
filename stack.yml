@@ -1,0 +1,61 @@
+# Video Player on Docker Swarm.
+#
+#   docker build -t videoplayer:local .
+#   printf '%s' 'a password of 12 or more characters' | docker secret create videoplayer_password -
+#   docker stack deploy --resolve-image never -c stack.yml videoplayer
+#
+# See SETUP.md, section 4. The image must exist on the node that runs the service: with a single
+# node the build above is enough; with several nodes, push it to a registry they can all pull
+# from and set IMAGE (or edit the image line below). Swarm publishes the port on every node and
+# on all network interfaces, so limit who can connect with a firewall.
+version: "3.8"
+
+services:
+  app:
+    image: ${IMAGE:-videoplayer:local}
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-UTC}
+      PLAYLIST_FILE: /data/playlist.m3u      # replaced from the web page at /upload
+      AUTH_USER: ${AUTH_USER:-admin}
+      AUTH_PASSWORD_FILE: /run/secrets/videoplayer_password
+      SESSION_HOURS: ${SESSION_HOURS:-168}
+      NODE_OPTIONS: --max-old-space-size=1024
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+      MAX_LIVE: ${MAX_LIVE:-4}
+      PLAYLISTS: ${PLAYLISTS:-}              # extra players at /<name>, for example: livingroom,kitchen
+    secrets:
+      - videoplayer_password
+    volumes:
+      - playlist:/data
+      # Live video segments are short-lived, so keep them in memory.
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 268435456
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1                            # the playlist volume is local to one node
+      # placement:
+      #   constraints:
+      #     - node.hostname == my-node       # pin to the node that keeps the data volume
+      restart_policy:
+        condition: any
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1536M
+
+volumes:
+  playlist:
+
+secrets:
+  videoplayer_password:
+    external: true
+    name: ${PASSWORD_SECRET:-videoplayer_password}

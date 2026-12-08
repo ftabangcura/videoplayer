@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update playlist</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page">
+  <form id="form">
+    <h1>Update playlist</h1>
+    <p id="info">Loading…</p>
+    <input id="file" type="file" accept=".m3u,.m3u8,text/plain,audio/x-mpegurl,application/vnd.apple.mpegurl" aria-label="Playlist file" required>
+    <button id="go" type="submit">Upload</button>
+    <progress id="bar" max="100" value="0" hidden></progress>
+    <p id="result" role="status"></p>
+    <a id="back" href="/">Back to the player</a>
+  </form>
+  <script>
+    const $ = id => document.getElementById(id);
+    const base = location.pathname.replace(/\/upload\/?$/, '');
+    $('back').href = base || '/';
+    fetch(`${base}/api/videos?limit=1`).then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(v => {
+      $('info').textContent = v.total ? `Currently ${v.total.toLocaleString()} videos. Uploading replaces the list.` : 'No playlist loaded yet.';
+    }).catch(() => { $('info').textContent = ''; });
+
+    $('form').onsubmit = e => {
+      e.preventDefault();
+      const file = $('file').files[0];
+      if (!file) return;
+      const mb = Math.round(file.size / 1048576);
+      $('go').disabled = true;
+      $('bar').hidden = false;
+      $('bar').value = 0;
+      $('result').textContent = `Uploading ${mb} MB…`;
+      const finish = text => { $('result').textContent = text; $('go').disabled = false; $('bar').hidden = true; };
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${base}/upload`);
+      xhr.setRequestHeader('Content-Type', 'text/plain');
+      xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('bar').value = (ev.loaded / ev.total) * 100; };
+      xhr.upload.onload = () => { $('bar').removeAttribute('value'); $('result').textContent = 'Processing the playlist (large files take a few seconds)…'; };
+      xhr.onerror = () => finish('Failed: the connection was interrupted.');
+      xhr.onload = () => {
+        if (xhr.status === 401) return location.assign('/login');
+        let body = {};
+        try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+        if (xhr.status !== 200) return finish(`Failed: ${body.error || `HTTP ${xhr.status}`}`);
+        finish(`Done: ${body.entries.toLocaleString()} videos loaded.`);
+        $('info').textContent = '';
+      };
+      xhr.send(file);
+    };
+  </script>
+</body>
+</html>

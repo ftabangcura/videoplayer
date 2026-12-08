@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Players</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="page">
+  <header>
+    <h1>Players</h1>
+    <span><a href="/dashboard/admin">Manage players</a> · <form id="logout" method="post" action="/logout" hidden><button type="submit" class="link">Sign out</button></form></span>
+  </header>
+  <div id="cards" class="cards"></div>
+  <p id="msg" role="status"></p>
+  <script>
+    fetch('/api/session').then(r => r.json()).then(s => { document.getElementById('logout').hidden = !s.login; }).catch(() => {});
+    fetch('/api/players').then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(players => {
+      document.getElementById('cards').replaceChildren(...players.map(p => {
+        const card = document.createElement('a');
+        card.className = 'card';
+        card.href = p.path;
+        const name = document.createElement('strong');
+        name.textContent = p.label;
+        const info = document.createElement('span');
+        info.textContent = p.videos ? `${p.videos} videos` : 'No playlist yet';
+        card.append(name, info);
+        return card;
+      }));
+    }).catch(err => { document.getElementById('msg').textContent = `Could not load players: ${err.message}`; });
+  </script>
+</body>
+</html>

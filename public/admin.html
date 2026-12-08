@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage players</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="page">
+  <header>
+    <h1>Manage players</h1>
+    <a href="/dashboard">Back to players</a>
+  </header>
+  <div id="rows" class="rows"></div>
+  <form id="add" class="add">
+    <h2>Add a player</h2>
+    <input id="name" placeholder="Address name, e.g. kitchen" aria-label="Address name" maxlength="32" pattern="[a-z0-9_\-]+" required>
+    <input id="label" placeholder="Display name (optional)" aria-label="Display name" maxlength="40">
+    <button type="submit">Add</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <p class="note">Each player has its own playlist, uploaded on its own page. Removing a player hides it but keeps its playlist file, so adding the same name again brings it back.</p>
+  <script>
+    const $ = id => document.getElementById(id);
+
+    async function call(path, body) {
+      const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (res.status === 401) location.assign('/login');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function say(text) { $('msg').textContent = text; }
+
+    function draw(players) {
+      $('rows').replaceChildren(...players.map(p => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const label = document.createElement('input');
+        label.value = p.label;
+        label.maxLength = 40;
+        label.setAttribute('aria-label', `Display name for ${p.name || 'main'}`);
+        const address = document.createElement('code');
+        address.textContent = p.path;
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.textContent = 'Save';
+        save.onclick = () => act(() => call('/api/players/update', { name: p.name, label: label.value }), 'Saved.');
+        const links = document.createElement('span');
+        const open = Object.assign(document.createElement('a'), { href: p.path, textContent: 'Open' });
+        const upload = Object.assign(document.createElement('a'), { href: `${p.name ? `/${p.name}` : ''}/upload`, textContent: 'Upload playlist' });
+        links.append(open, ' · ', upload, ` · ${p.videos} videos`);
+        row.append(label, address, save, links);
+        if (p.name) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Remove';
+          remove.onclick = () => {
+            if (confirm(`Remove the player '${p.label}'? Its playlist file is kept.`)) act(() => call('/api/players/remove', { name: p.name }), 'Removed.');
+          };
+          row.append(remove);
+        }
+        return row;
+      }));
+    }
+
+    async function act(fn, done) {
+      try { draw(await fn()); say(done); } catch (err) { say(`Failed: ${err.message}`); }
+    }
+
+    $('add').onsubmit = e => {
+      e.preventDefault();
+      act(() => call('/api/players', { name: $('name').value, label: $('label').value }), 'Added. Use "Upload playlist" to give it videos.')
+        .then(() => { $('name').value = ''; $('label').value = ''; });
+    };
+
+    fetch('/api/players').then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(draw).catch(err => say(`Could not load players: ${err.message}`));
+  </script>
+</body>
+</html>
