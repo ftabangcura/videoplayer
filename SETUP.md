@@ -99,7 +99,28 @@ Then recreate the container and open `http://<this-computer's-address>:8080` fro
 docker compose up -d
 ```
 
+Find this computer's address on your network:
+
+- Windows: `ipconfig` (look for "IPv4 Address" on your Wi-Fi or Ethernet adapter).
+- macOS: `ipconfig getifaddr en0` (Wi-Fi is usually `en0`).
+- Linux: `hostname -I` (the first address is usually the right one).
+
+It looks like `192.168.x.x` or `10.x.x.x`. Use it in the other device's address, for example
+`http://192.168.1.20:8080`.
+
 Things to know before you do this:
+
+- The address can change. Home routers usually hand out addresses automatically, so after a reboot or a
+  reconnect the computer may get a different one and a TV or phone that saved the old address stops working.
+  Give the computer a fixed address, or a DHCP reservation in your router's settings, to keep it stable.
+- A computer firewall may block the connection from the other device. On Windows, Windows Defender Firewall can
+  ask or silently block incoming connections to Docker; allow Docker Desktop on private networks (or allow
+  TCP port 8080 on the private profile). On macOS, check System Settings > Network > Firewall. If it works
+  on the computer but not from the other device, this is the first thing to check.
+- The computer has to be awake and on the same network. If it sleeps, the player stops answering until it wakes.
+- Docker Desktop (Windows and macOS) is not covered by the testing behind these instructions: they were checked
+  with Docker Engine on Linux. The same `docker compose` commands are expected to work, but if something
+  behaves differently, see the troubleshooting table in section 7.
 
 - Anyone who can reach the port can try to sign in. The login limits repeated failures, but it is built for a
   trusted home or office network. Do not forward the port from your router to the internet.
