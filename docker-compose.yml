@@ -20,6 +20,7 @@ services:
       PLAYLIST_FILE: /data/playlist.m3u      # replaced from the web page at /upload
       AUTH_USER: ${AUTH_USER:-admin}
       AUTH_PASSWORD_FILE: /run/secrets/videoplayer_password
+      # GUEST_PASSWORD_FILE: /run/secrets/videoplayer_guest_password   # optional guest login, see SETUP.md
       SESSION_HOURS: ${SESSION_HOURS:-168}
       NODE_OPTIONS: --max-old-space-size=1024
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
@@ -27,6 +28,7 @@ services:
       PLAYLISTS: ${PLAYLISTS:-}              # extra players at /<name>, for example: livingroom,kitchen
     secrets:
       - videoplayer_password
+      # - videoplayer_guest_password
     volumes:
       - playlist:/data
       # Live video segments are short-lived, so keep them in memory.
@@ -52,3 +54,5 @@ volumes:
 secrets:
   videoplayer_password:
     file: ./secrets/videoplayer_password.txt
+  # videoplayer_guest_password:
+  #   file: ./secrets/videoplayer_guest_password.txt

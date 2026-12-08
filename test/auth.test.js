@@ -52,7 +52,7 @@ test('signing in gives a hardened cookie and access', async () => {
   assert.ok(cookie);
   const data = await (await srv.request('/api/videos', { headers: { Cookie: cookie } })).json();
   assert.equal(data.total, 1);
-  assert.deepEqual(await (await srv.request('/api/session', { headers: { Cookie: cookie } })).json(), { login: true });
+  assert.deepEqual(await (await srv.request('/api/session', { headers: { Cookie: cookie } })).json(), { login: true, role: 'admin', guestLogin: false });
 });
 
 test('user names are not case sensitive', async () => {
@@ -92,7 +92,7 @@ test('cross-site POSTs are refused', async () => {
 });
 
 test('too many failed attempts lock the address out, even for the right password', async () => {
-  const locked = await startServer({ login: true });
+  const locked = await startServer({ login: true, role: 'admin', guestLogin: false });
   try {
     for (let i = 0; i < 10; i++) await signIn(locked, 'wrong password!!');
     const { res, cookie } = await signIn(locked);
@@ -117,6 +117,6 @@ test('with no password configured the login is off', async () => {
   const open = await startServer({ playlist: m3u([{ title: 'A', url: 'http://example.invalid/a.mp4' }]) });
   try {
     assert.equal((await open.request('/api/videos')).status, 200);
-    assert.deepEqual(await (await open.request('/api/session')).json(), { login: false });
+    assert.deepEqual(await (await open.request('/api/session')).json(), { login: false, role: 'admin', guestLogin: false });
   } finally { await open.stop(); }
 });

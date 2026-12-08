@@ -1,5 +1,7 @@
-// A single login, taken from the environment.
-// Enabled when AUTH_PASSWORD_FILE or AUTH_PASSWORD is set.
+// Logins, taken from the environment.
+// The admin login is enabled when AUTH_PASSWORD_FILE or AUTH_PASSWORD is set.
+// An optional second, restricted login (the guest) is enabled by GUEST_PASSWORD_FILE or
+// GUEST_PASSWORD. The server decides which players a guest may use.
 // Sessions are kept in memory, so a restart signs everyone out.
 'use strict';
 
@@ -7,6 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 
 const USER = process.env.AUTH_USER || 'admin';
+const GUEST_USER = process.env.GUEST_USER || 'guest';
 const SESSION_MS = (Number(process.env.SESSION_HOURS) || 168) * 3600000;
 const SECURE = process.env.COOKIE_SECURE === 'yes';
 const TRUST_PROXY = process.env.TRUST_PROXY === 'yes';
@@ -15,18 +18,23 @@ const MAX_PER_IP = 10;
 const MAX_TOTAL = 100;
 const MIN_LENGTH = 12;
 
-function loadPassword() {
-  const file = process.env.AUTH_PASSWORD_FILE;
-  const value = file ? fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '') : process.env.AUTH_PASSWORD;
-  if (!file && value === undefined) return null; // login disabled
+function loadPassword(fileVar, valueVar, label) {
+  const file = process.env[fileVar];
+  const value = file ? fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '') : process.env[valueVar];
+  if (!file && value === undefined) return null; // not configured
   // Fail closed: a configured but unusable password must never leave the player open.
-  if (!value || value.length < MIN_LENGTH) throw new Error(`The login password must be at least ${MIN_LENGTH} characters.`);
+  if (!value || value.length < MIN_LENGTH) throw new Error(`The ${label} password must be at least ${MIN_LENGTH} characters.`);
   return value;
 }
 
-const password = loadPassword();
+const password = loadPassword('AUTH_PASSWORD_FILE', 'AUTH_PASSWORD', 'login');
+const guestPassword = loadPassword('GUEST_PASSWORD_FILE', 'GUEST_PASSWORD', 'guest login');
 const enabled = password !== null;
-const sessions = new Map(); // token -> { expires }
+const guestEnabled = guestPassword !== null;
+// A guest login with no admin login would mean the login is off and everything is open.
+if (guestEnabled && !enabled) throw new Error('A guest login needs the admin login to be configured as well.');
+if (guestEnabled && GUEST_USER.toLowerCase() === USER.toLowerCase()) throw new Error('GUEST_USER must differ from AUTH_USER.');
+const sessions = new Map(); // token -> { expires, role }
 let failures = []; // { ip, at }
 
 const digest = text => crypto.createHash('sha256').update(text).digest();
@@ -42,21 +50,25 @@ function token(req) {
   return match && match[1];
 }
 
-function signedIn(req) {
-  if (!enabled) return true;
+// 'admin', 'guest', or null when there is no valid session. With the login off everyone is admin.
+function role(req) {
+  if (!enabled) return 'admin';
   const key = token(req);
   const session = key && sessions.get(key);
-  if (!session) return false;
-  if (session.expires <= Date.now()) { sessions.delete(key); return false; }
-  return true;
+  if (!session) return null;
+  if (session.expires <= Date.now()) { sessions.delete(key); return null; }
+  return session.role;
 }
 
-// True if the name and password match.
+const signedIn = req => role(req) !== null;
+
+// Returns 'admin', 'guest' or null. Every comparison runs every time so timing does not
+// reveal which part was wrong or which account exists.
 function authenticate(name, given) {
-  // Compare both parts every time so timing does not reveal which was wrong.
-  const okName = same(name.toLowerCase(), USER.toLowerCase());
-  const okPassword = same(given, password);
-  return okName && okPassword;
+  const lower = name.toLowerCase();
+  const isAdmin = same(lower, USER.toLowerCase()) & same(given, password);
+  const isGuest = guestEnabled ? same(lower, GUEST_USER.toLowerCase()) & same(given, guestPassword) : 0;
+  return isAdmin ? 'admin' : isGuest ? 'guest' : null;
 }
 
 function cookie(value, seconds) {
@@ -96,8 +108,8 @@ async function login(req, res) {
   // Count the attempt before checking it, so parallel guesses cannot slip past the limit.
   const attempt = { ip, at: Date.now() };
   failures.push(attempt);
-  const user = authenticate((form.get('username') || '').trim(), form.get('password') || '');
-  if (!user) {
+  const who = authenticate((form.get('username') || '').trim(), form.get('password') || '');
+  if (!who) {
     console.warn(`Failed login from ${ip}`);
     await new Promise(r => setTimeout(r, 1000));
     return redirect(res, `/login?error=bad${back}`);
@@ -105,7 +117,7 @@ async function login(req, res) {
   failures = failures.filter(f => f !== attempt);
   for (const [key, s] of sessions) if (s.expires < Date.now()) sessions.delete(key);
   const key = crypto.randomBytes(32).toString('hex');
-  sessions.set(key, { expires: Date.now() + SESSION_MS });
+  sessions.set(key, { expires: Date.now() + SESSION_MS, role: who });
   redirect(res, next, cookie(key, SESSION_MS / 1000));
 }
 
@@ -121,4 +133,4 @@ function sameOrigin(req) {
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
-module.exports = { enabled, signedIn, login, logout, redirect, sameOrigin };
+module.exports = { enabled, guestEnabled, role, signedIn, login, logout, redirect, sameOrigin };

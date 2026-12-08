@@ -31,6 +31,8 @@
       return data;
     }
 
+    let guestLogin = false; // whether the server has a guest login configured
+
     function say(text) { $('msg').textContent = text; }
 
     function draw(players) {
@@ -52,6 +54,14 @@
         const upload = Object.assign(document.createElement('a'), { href: `${p.name ? `/${p.name}` : ''}/upload`, textContent: 'Upload playlist' });
         links.append(open, ' · ', upload, ` · ${p.videos} videos`);
         row.append(label, address, save, links);
+        if (guestLogin) {
+          const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: p.guest });
+          box.setAttribute('aria-label', `Guest login may use ${p.label}`);
+          box.onchange = () => act(() => call('/api/players/update', { name: p.name, guest: box.checked }), box.checked ? 'Guests can now use this player.' : 'Guests can no longer use this player.');
+          const wrap = document.createElement('label');
+          wrap.append(box, ' Guest access');
+          row.append(wrap);
+        }
         if (p.name) {
           const remove = document.createElement('button');
           remove.type = 'button';
@@ -75,7 +85,8 @@
         .then(() => { $('name').value = ''; $('label').value = ''; });
     };
 
-    fetch('/api/players').then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(draw).catch(err => say(`Could not load players: ${err.message}`));
+    fetch('/api/session').then(r => r.json()).then(s => { guestLogin = s.guestLogin; }).catch(() => {})
+      .then(() => fetch('/api/players')).then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(draw).catch(err => say(`Could not load players: ${err.message}`));
   </script>
 </body>
 </html>

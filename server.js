@@ -5,6 +5,8 @@
 // The main playlist is served at /. Every other player gets its own list at /<name>, its
 // upload page at /<name>/upload and its file <name>.m3u next to PLAYLIST_FILE.
 // /dashboard links to all players and /dashboard/admin adds, renames and removes them.
+// A guest login (see auth.js) sees and plays only the players the admin has marked for guests;
+// it cannot upload, manage players or open the admin page.
 // The player list is kept in players.json next to PLAYLIST_FILE; PLAYLISTS (comma
 // separated names) only seeds it the first time.
 //
@@ -128,13 +130,13 @@ const listName = list => list.name || 'main';
 
 const lists = new Map(); // '' is the main player
 function addList(name, label) {
-  lists.set(name, { name, label, file: name ? path.join(DATA_DIR, `${name}.m3u`) : PLAYLIST_FILE, index: null, key: '', loading: null, loadingKey: '', uploading: false });
+  lists.set(name, { name, label, guest: false, file: name ? path.join(DATA_DIR, `${name}.m3u`) : PLAYLIST_FILE, index: null, key: '', loading: null, loadingKey: '', uploading: false });
 }
 
 function savePlayers() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temp = `${PLAYERS_FILE}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify([...lists.values()].map(({ name, label }) => ({ name, label })), null, 2)}\n`);
+  fs.writeFileSync(temp, `${JSON.stringify([...lists.values()].map(({ name, label, guest }) => ({ name, label, ...(guest && { guest: true }) })), null, 2)}\n`);
   fs.renameSync(temp, PLAYERS_FILE);
 }
 
@@ -145,9 +147,11 @@ function loadPlayers() {
     if (err.code !== 'ENOENT') console.error(`Cannot read ${PLAYERS_FILE} (${err.message}); using defaults`);
   }
   if (Array.isArray(saved)) {
-    for (const { name, label } of saved) {
+    for (const { name, label, guest } of saved) {
       if (name === '') lists.get('').label = cleanLabel(label, 'Main');
       else if (typeof name === 'string' && validName(name)) addList(name, cleanLabel(label, capitalise(name)));
+      else continue;
+      lists.get(name).guest = guest === true;
     }
   } else {
     for (const name of (process.env.PLAYLISTS || '').split(',').map(n => n.trim().toLowerCase()).filter(Boolean)) {
@@ -243,7 +247,7 @@ function ffmpegArgs(url, dir) {
   ];
 }
 
-const sessions = new Map(); // id -> { id, key, dir, proc, viewers: Map(viewer -> last seen), log, exited, done }
+const sessions = new Map(); // id -> { id, key, list (player name), dir, proc, viewers: Map(viewer -> last seen), log, exited, done }
 let nextSession = 1;
 let queue = Promise.resolve(); // serialises starting and stopping, so limits are checked fairly
 const locked = fn => { const run = queue.then(fn); queue = run.catch(() => {}); return run; };
@@ -262,12 +266,12 @@ async function releaseViewer(viewer, keep) {
   }
 }
 
-function startSession(key, url) {
+function startSession(key, url, listName) {
   const id = String(nextSession++);
   const dir = path.join(HLS_ROOT, id);
   fs.mkdirSync(dir, { recursive: true });
   const proc = spawn(FFMPEG, ffmpegArgs(url, dir), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-  const session = { id, key, dir, proc, viewers: new Map(), log: '', exited: false };
+  const session = { id, key, list: listName, dir, proc, viewers: new Map(), log: '', exited: false };
   proc.stderr.on('data', d => { session.log = (session.log + d).slice(-4000); });
   session.done = new Promise(resolve => {
     const finish = () => { session.exited = true; resolve(); };
@@ -307,7 +311,7 @@ async function watchLive(list, id, viewer) {
     await releaseViewer(viewer, s); // a viewer watches one channel at a time
     if (!s) {
       if (sessions.size >= MAX_LIVE) throw fail(503, `Only ${MAX_LIVE} live channels can run at once. Stop one first.`);
-      s = startSession(key, url);
+      s = startSession(key, url, list.name);
     }
     s.viewers.set(viewer, Date.now());
     return s;
@@ -402,8 +406,10 @@ async function upload(req, res, list) {
 
 // ---------- player management ----------
 
-const playerInfo = async list => ({ name: list.name, label: list.label, path: list.name ? `/${list.name}` : '/', videos: (await ensureIndex(list)).count });
-const allPlayers = () => Promise.all([...lists.values()].map(playerInfo));
+// Admins see every player and which ones guests may use; guests see only their own.
+const playerInfo = async (list, admin) => ({ name: list.name, label: list.label, path: list.name ? `/${list.name}` : '/', videos: (await ensureIndex(list)).count, ...(admin && { guest: list.guest }) });
+const allPlayers = admin => Promise.all([...lists.values()].filter(l => admin || l.guest).map(l => playerInfo(l, admin)));
+const mayUse = (role, list) => role === 'admin' || list.guest;
 
 async function readJson(req) {
   if (!sameOrigin(req)) throw fail(403, 'Cross-site request refused');
@@ -425,13 +431,16 @@ async function managePlayers(req, res, action) {
   } else {
     const list = lists.get(name);
     if (!list) return send(res, 404, { error: 'No such player.' });
-    if (action === 'update') list.label = cleanLabel(body.label, list.label);
+    if (action === 'update') {
+      list.label = cleanLabel(body.label, list.label);
+      if (typeof body.guest === 'boolean') list.guest = body.guest;
+    }
     else if (!name) return send(res, 400, { error: 'The main player cannot be removed.' });
     else lists.delete(name); // its playlist file stays in the volume, so adding the name again restores it
   }
   savePlayers();
   console.log(`Players: ${action} '${name || 'main'}'`);
-  send(res, 200, await allPlayers());
+  send(res, 200, await allPlayers(true));
 }
 
 // ---------- HTTP ----------
@@ -496,17 +505,28 @@ async function handle(req, res) {
     }
     return send(res, 401, { error: 'Sign in required' });
   }
-  if (req.method === 'GET' && url.pathname === '/api/session') return send(res, 200, { login: auth.enabled });
+  const role = auth.role(req);
+  if (req.method === 'GET' && url.pathname === '/api/session') return send(res, 200, { login: auth.enabled, role, guestLogin: auth.guestEnabled });
 
-  if (req.method === 'GET' && url.pathname === '/api/players') return send(res, 200, await allPlayers());
+  if (req.method === 'GET' && url.pathname === '/api/players') return send(res, 200, await allPlayers(role === 'admin'));
   const manage = req.method === 'POST' && /^\/api\/players(?:\/(update|remove))?$/.exec(url.pathname);
-  if (manage) return managePlayers(req, res, manage[1] || 'add');
+  if (manage) {
+    if (role !== 'admin') return send(res, 403, { error: 'Only the admin can manage players.' });
+    return managePlayers(req, res, manage[1] || 'add');
+  }
 
   // /<name>/... selects that playlist; everything else belongs to the main one.
   let list = lists.get('');
   let route = url.pathname.replace(/(.)\/+$/, '$1');
   const prefix = /^\/([a-z0-9_-]+)(\/.*)?$/.exec(route);
   if (prefix && lists.has(prefix[1])) { list = lists.get(prefix[1]); route = (prefix[2] || '/').replace(/(.)\/+$/, '$1'); }
+
+  // Guests get the pages and streams of the players marked for them, nothing else.
+  const adminOnly = route === '/upload' || url.pathname === '/dashboard/admin';
+  if (role !== 'admin' && (adminOnly || (route !== '/dashboard' && !STATIC[url.pathname]?.[0].endsWith('.css') && !mayUse(role, list)))) {
+    if (req.method === 'GET' && (req.headers.accept || '').includes('text/html')) return auth.redirect(res, '/dashboard');
+    return send(res, 403, { error: 'Your login does not have access to this.' });
+  }
 
   if (req.method === 'GET' && STATIC[route]) {
     const [file, type] = STATIC[route];
@@ -536,6 +556,7 @@ async function handle(req, res) {
   if (req.method === 'GET' && hls) {
     const session = sessions.get(hls[1]);
     if (!session) return send(res, 404, { error: 'Stream ended' });
+    if (role !== 'admin' && !lists.get(session.list)?.guest) return send(res, 403, { error: 'Your login does not have access to this.' });
     if (viewer) session.viewers.set(viewer, Date.now());
     const data = await fs.promises.readFile(path.join(session.dir, hls[2])).catch(() => null);
     if (!data) return send(res, 404, { error: 'Not found' });

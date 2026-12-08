@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 
 const PASSWORD = 'correct horse battery';
+const GUEST_PASSWORD = 'guest horse battery';
 
 function freePort() {
   return new Promise(resolve => {
@@ -14,18 +15,21 @@ function freePort() {
   });
 }
 
-// Options: env (extra environment), login (true to enable the password), playlist (file text).
-async function startServer({ env = {}, login = false, playlist } = {}) {
+// Options: env (extra environment), login (true to enable the password), guest (true to also
+// enable the guest login; needs login), playlist (file text).
+async function startServer({ env = {}, login = false, guest = false, playlist } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-test-'));
   const file = path.join(dir, 'playlist.m3u');
   if (playlist !== undefined) fs.writeFileSync(file, playlist);
   const pwFile = path.join(dir, 'password');
   fs.writeFileSync(pwFile, PASSWORD);
+  const guestFile = path.join(dir, 'guest-password');
+  fs.writeFileSync(guestFile, GUEST_PASSWORD);
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', PLAYLIST_FILE: file,
-      FFMPEG_PATH: '/nonexistent', ...(login ? { AUTH_PASSWORD_FILE: pwFile } : {}), ...env,
+      FFMPEG_PATH: '/nonexistent', ...(login ? { AUTH_PASSWORD_FILE: pwFile } : {}), ...(guest ? { GUEST_PASSWORD_FILE: guestFile } : {}), ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -83,4 +87,4 @@ async function signIn(srv, password = PASSWORD, user = 'admin') {
   return { res, cookie: set ? set.split(';')[0] : null };
 }
 
-module.exports = { PASSWORD, startServer, startSource, m3u, signIn };
+module.exports = { PASSWORD, GUEST_PASSWORD, startServer, startSource, m3u, signIn };

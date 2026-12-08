@@ -9,13 +9,14 @@
 <body class="page">
   <header>
     <h1>Players</h1>
-    <span><a href="/dashboard/admin">Manage players</a> · <form id="logout" method="post" action="/logout" hidden><button type="submit" class="link">Sign out</button></form></span>
+    <span><a id="manage" href="/dashboard/admin" hidden>Manage players</a> <form id="logout" method="post" action="/logout" hidden><button type="submit" class="link">Sign out</button></form></span>
   </header>
   <div id="cards" class="cards"></div>
   <p id="msg" role="status"></p>
   <script>
-    fetch('/api/session').then(r => r.json()).then(s => { document.getElementById('logout').hidden = !s.login; }).catch(() => {});
+    fetch('/api/session').then(r => r.json()).then(s => { document.getElementById('logout').hidden = !s.login; document.getElementById('manage').hidden = s.role !== 'admin'; }).catch(() => {});
     fetch('/api/players').then(r => { if (r.status === 401) location.assign('/login'); return r.json(); }).then(players => {
+      if (!players.length) document.getElementById('msg').textContent = 'No players are available to this login yet.';
       document.getElementById('cards').replaceChildren(...players.map(p => {
         const card = document.createElement('a');
         card.className = 'card';

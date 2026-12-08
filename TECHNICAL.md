@@ -177,7 +177,7 @@ Docker):
 | `playlist.m3u` | Main player's playlist |
 | `<name>.m3u` | Playlist of the player `<name>` |
 | `<file>.previous` | Playlist before the last upload |
-| `players.json` | `[{ "name": "", "label": "Main" }, { "name": "livingroom", "label": "Livingroom" }, ...]`; the empty name is the main player |
+| `players.json` | `[{ "name": "", "label": "Main" }, { "name": "livingroom", "label": "Livingroom", "guest": true }, ...]`; the empty name is the main player; `guest` is omitted when false |
 
 `PLAYLISTS` only seeds `players.json` the first time (when the file does not exist). Writes are atomic
 (write to `.tmp`, rename). Removing a player deletes only its entry; its `.m3u` stays. Playlist files are
@@ -187,10 +187,17 @@ created with mode `0600`.
 
 The intended deployment is a trusted LAN (or behind a reverse proxy that restricts who can connect). The server itself:
 
-- **Authentication:** a single user (`AUTH_USER`) whose password comes from `AUTH_PASSWORD_FILE` (a Docker
+- **Authentication:** an admin user (`AUTH_USER`) whose password comes from `AUTH_PASSWORD_FILE` (a Docker
   secret) or `AUTH_PASSWORD`. At least 12 characters; the server refuses to start otherwise. Comparisons are
   constant-time. If no password is configured the login is off (a warning is logged), which is meant for
   local use only.
+- **Guest login (optional):** a second user (`GUEST_USER`, default `guest`) enabled by `GUEST_PASSWORD_FILE` or
+  `GUEST_PASSWORD` (same 12-character rule). The server refuses to start if a guest is configured without the admin
+  login or with the same name as the admin. A guest session is stored with `role: guest`. A guest sees and uses only
+  the players the admin marked with "Guest access" (`guest: true` in `players.json`, default off, main player
+  included). Guests get 403 for every other player's pages, videos, streams, live channels and HLS segments, and for
+  `/upload`, `/dashboard/admin` and player management; browser navigations are sent to `/dashboard`. Changes take effect on
+  the next request, without signing the guest out. `/api/session` reports `role`; guests are not told which players are flagged.
 - **Sessions:** random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when
   `COOKIE_SECURE=yes`), held in memory, valid `SESSION_HOURS` (default 168). A restart signs everyone out.
 - **Brute force:** failed logins are limited to 10 per client address per 15 minutes and 100 in total;
@@ -208,7 +215,7 @@ The intended deployment is a trusted LAN (or behind a reverse proxy that restric
 - **Headers:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`,
   `Cache-Control: no-store`.
 
-Not covered: TLS (done by a reverse proxy, if you use one), per-user permissions (one login, everyone can manage), audit logging.
+Not covered: TLS (done by a reverse proxy, if you use one), more than two roles or per-user player lists (all guests share one login and one list), audit logging.
 
 ## 9. Configuration reference
 
@@ -226,6 +233,8 @@ Environment variables read by the server:
 | `FFMPEG_PATH` | `ffmpeg` on `PATH` | ffmpeg binary |
 | `AUTH_USER` | `admin` | Login name |
 | `AUTH_PASSWORD_FILE` / `AUTH_PASSWORD` | unset (login off) | Password source; 12+ characters |
+| `GUEST_USER` | `guest` | Guest login name; must differ from `AUTH_USER` |
+| `GUEST_PASSWORD_FILE` / `GUEST_PASSWORD` | unset (no guest login) | Guest password source; 12+ characters; needs the admin login |
 | `SESSION_HOURS` | `168` | Session lifetime |
 | `COOKIE_SECURE` | unset | `yes` marks the cookie `Secure` (use behind HTTPS) |
 | `TRUST_PROXY` | unset | `yes` trusts `X-Forwarded-For` for the client address |

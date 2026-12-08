@@ -194,7 +194,10 @@ document.addEventListener('keydown', e => {
   if (e.key === 'f') video.requestFullscreen?.();
 });
 
-fetch('/api/session').then(r => r.json()).then(s => { $('logout').hidden = !s.login; }).catch(() => {});
+fetch('/api/session').then(r => r.json()).then(s => {
+  $('logout').hidden = !s.login;
+  $('upload-link').hidden = s.role !== 'admin'; // guests cannot replace playlists
+}).catch(() => {});
 
 fetch(`${base}/api/groups`).then(r => r.json()).then(groups => {
   $('group').replaceChildren(new Option('All categories', ''), ...groups.map(g => new Option(`${g.name} (${g.count.toLocaleString()})`, g.name)));

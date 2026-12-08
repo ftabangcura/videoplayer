@@ -227,6 +227,27 @@ with no restart. The previous playlist is kept as `<name>.m3u.previous` in the d
 Use `/dashboard/admin`. Removing a player hides it but keeps its playlist file, so adding the same address
 name again brings it back.
 
+### Guest login (restricted access)
+
+A second login that can only watch the players you choose. It cannot upload playlists, add or remove
+players, or see the other players at all. It is off until you set it up.
+
+1. Create its password (12+ characters, different from the admin's).
+   Compose: save it to `secrets/videoplayer_guest_password.txt`. Swarm:
+
+   ```bash
+   read -rsp "Guest password (12+ chars): " PW; echo
+   printf '%s' "$PW" | docker secret create videoplayer_guest_password -
+   unset PW
+   ```
+
+2. In `docker-compose.yml` or `stack.yml`, uncomment the guest lines (the secret under the service, the
+   `GUEST_PASSWORD_FILE` variable and the top-level secret entry), then recreate or redeploy.
+   Without Docker: `GUEST_PASSWORD='...' AUTH_PASSWORD='...' node server.js`. The guest name is `guest`
+   unless you set `GUEST_USER`.
+3. Sign in as the admin, open `/dashboard/admin` and tick **Guest access** on each player the guest may use.
+   Players stay hidden from the guest until ticked; changes apply immediately.
+
 ### Change the password
 
 Compose: replace the contents of `secrets/videoplayer_password.txt`, then recreate the container.
