@@ -51,6 +51,14 @@ reach the port can use the player, so the server listens on `127.0.0.1` only unl
 
 On Windows, `start.bat` starts the server and opens the page. `npm test` runs the automated tests.
 
+## Android TV app
+
+An Android TV client for this server (browse, search and play, and switch channels without stopping playback)
+is at [github.com/ftabangcura/bricetube](https://github.com/ftabangcura/bricetube). Download the APK from its
+Releases page, install it on the TV, and enter this server's address, the user name and the password in the app.
+The TV must be able to reach the server: set `BIND_ADDRESS=0.0.0.0` (see section 3 of [SETUP.md](SETUP.md)) and
+use the server computer's address on your network, for example `http://192.168.1.20:8080`.
+
 ## Documentation
 
 | File | What it covers |
